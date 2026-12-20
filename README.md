@@ -1,121 +1,99 @@
-# Surabaya Spatial | Geoportal Aset Tanah Kota Surabaya
+# Geoportal Aset Tanah Surabaya
 
-**[Buka geoportal di Vercel](https://geoportal-aset-surabaya.vercel.app/)** · [Lihat data GeoJSON](geoportal_web/docs/data/) · [Lihat hasil uji layanan](geoportal_aset/hasil_uji/hasil_uji.txt)
+Tugas besar Infrastruktur Informasi Geospasial (CM234971), Departemen Teknik Geomatika ITS. Kelompok 2.
 
-Tugas Besar Infrastruktur Informasi Geospasial (CM234971)  
-Kelompok 2 · Departemen Teknik Geomatika · Institut Teknologi Sepuluh Nopember
+- **Peta web (dapat dibuka siapa saja):** https://geoportal-aset-surabaya.vercel.app/
+- **Repositori:** https://github.com/jiheeunn/Geoportal-Aset-Surabaya
 
-Geoportal ini menyajikan sampel aset tanah di Kota Surabaya bersama batas administrasi, kepadatan penduduk, dan lokasi fasilitas publik. Pengguna dapat memilih kecamatan untuk melihat sebaran aset, membandingkan kepadatan penduduk antarkecamatan, serta mencari fasilitas di sekitar titik pilihan. Hasil penyaringan aset dapat diunduh dalam format GeoJSON atau CSV.
+Data batas kecamatan dan kelurahan, kepadatan penduduk, aset tanah (sampel), dan fasilitas publik OpenStreetMap disimpan di PostgreSQL/PostGIS, diterbitkan sebagai WMS dan WFS oleh GeoServer, dan ditampilkan di peta web (Leaflet) serta aplikasi Streamlit.
 
-## Data yang tersedia
-
-| Berkas | Jumlah fitur | Isi dan sumber |
-| --- | ---: | --- |
-| [aset.geojson](geoportal_web/docs/data/aset.geojson) | 472 | Sampel aset tanah tahun 2023 dari portal BHUMI ATR/BPN |
-| [kecamatan.geojson](geoportal_web/docs/data/kecamatan.geojson) | 31 | Batas kecamatan dari Pemerintah Kota Surabaya, kepadatan penduduk tahun 2024 dari BPS Kota Surabaya, dan ringkasan aset |
-| [kelurahan.geojson](geoportal_web/docs/data/kelurahan.geojson) | 153 | Batas kelurahan dari Pemerintah Kota Surabaya |
-| [fasilitas.geojson](geoportal_web/docs/data/fasilitas.geojson) | 7.234 | Titik fasilitas publik dari OpenStreetMap |
-
-**Batas penggunaan data.** Jumlah aset per kecamatan hanya mencakup 472 fitur dalam sampel. Data ini digunakan untuk kepentingan akademik dan tidak dapat dijadikan bukti status hukum bidang tanah. Data aset yang dibagikan tidak memuat nama pemilik, alamat, NIB, atau nomor hak. Kelompok menggunakan data batas administrasi untuk keperluan akademik karena sumbernya tidak mencantumkan lisensi. Data fasilitas publik © [kontributor OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0.
-
-## Menjalankan peta dari berkas di repositori
-
-Versi web membaca empat berkas GeoJSON di atas. Untuk membukanya di komputer sendiri, unduh dan ekstrak repositori, lalu buka terminal di folder yang memuat `geoportal_web` dan `geoportal_aset`. Jalankan perintah berikut dengan Python 3.
-
-```sh
-python -m http.server 8000 --bind 127.0.0.1 --directory geoportal_web/docs
+```
+PostGIS --+-- api.py (GeoJSON, :8001) --> geoportal_web/docs/index.html (peta web)
+          +-- GeoServer (WMS/WFS, :8080) --> layer WMS di peta web, QGIS
+          +-- app.py (Streamlit, :8501): filter, radius, analisis, katalog, unduh
 ```
 
-Buka [peta lokal](http://127.0.0.1:8000/) di peramban. Gunakan koneksi internet untuk memuat pustaka JavaScript dan peta dasar. Tekan **Ctrl+C** di terminal untuk menghentikan server.
+## Dua cara membuka
 
-Port `8000` digunakan di sini agar [halaman peta](geoportal_web/docs/index.html) membaca GeoJSON secara langsung. Port `8001` pada komputer lokal mengaktifkan mode API yang memerlukan PostGIS.
+| | Peta web publik (Vercel) | Lokal penuh |
+|---|---|---|
+| Alamat | tautan di atas | http://localhost:8001 dan http://localhost:8501 |
+| Sumber data | berkas statis `geoportal_web/docs/data/*.geojson` (hasil ekspor PostGIS) | PostGIS langsung |
+| Layer WMS GeoServer, popup WMS | tidak tersedia | tersedia |
+| Analisis radius, unduh, katalog | tersedia di peta web | tersedia di Streamlit dan peta web |
 
-## Menjalankan layanan lokal dengan PostGIS dan GeoServer
+## Menjalankan secara lokal
 
-Bagian ini diperlukan untuk mengakses basis data secara langsung, menjalankan aplikasi Streamlit, atau menguji WMS dan WFS. **Data mentah dalam folder `raw/` dan cadangan `aset.dump` tidak disertakan di repositori ini.** Gunakan salah satu sumber tersebut untuk menyiapkan basis data lengkap. Peta pada bagian sebelumnya dapat dijalankan tanpa keduanya.
+Untuk menjalankan seluruh layanan lokal, siapkan PostgreSQL 16 atau lebih baru dengan PostGIS, GeoServer beserta Java yang sesuai, serta Python 3.10 atau lebih baru.
 
-<details>
-<summary>Panduan konfigurasi dan pengujian layanan lokal</summary>
-
-### 1. Siapkan lingkungan
-
-Gunakan Python 3.10 atau lebih baru, PostgreSQL dengan PostGIS, dan GeoServer. Contoh berikut menggunakan Command Prompt Windows dan akun PostgreSQL `postgres`. Sesuaikan akun dan port dengan instalasi setempat.
-
-```bat
+```
 cd geoportal_aset
 python -m pip install -r requirements.txt
-copy .env.example .env
+copy .env.example .env          # lalu isi sandi PostgreSQL dan admin GeoServer
+createdb geoportal_aset
+psql -d geoportal_aset -c "CREATE EXTENSION postgis;"
 ```
 
-Isi pengaturan koneksi PostgreSQL dan GeoServer di `.env`. Simpan berkas tersebut di komputer lokal. Jangan mengunggah kata sandi ke repositori.
+Pilih salah satu cara berikut untuk mengisi basis data.
 
-Siapkan basis data baru untuk proyek ini.
-
-```bat
-createdb -U postgres geoportal_aset
-psql -U postgres -d geoportal_aset -c "CREATE EXTENSION IF NOT EXISTS postgis"
 ```
-
-### 2. Isi basis data
-
-Pilih salah satu cara berikut. Gunakan basis data khusus proyek karena skrip pemuatan dapat mengganti tabel yang sudah ada.
-
-**Dari data mentah.** Letakkan data aset, batas administrasi, dan kepadatan penduduk di `geoportal_aset/raw/` sesuai struktur yang dibaca [01_load.py](geoportal_aset/01_load.py). Skrip fasilitas membaca `fasilitas.geojson` dari folder data web.
-
-```bat
+# A. punya data mentah (folder raw/, tidak ada di repositori)
 python 01_load.py
-psql -U postgres -d geoportal_aset -f 02_database.sql
+psql -d geoportal_aset -f 02_database.sql
 python 05_fasilitas.py
-psql -U postgres -d geoportal_aset -f uji/perbaiki_geometri.sql
+psql -d geoportal_aset -f uji/perbaiki_geometri.sql
+
+# B. punya cadangan aset.dump (tidak ada di repositori)
+pg_restore --no-owner --no-privileges -d geoportal_aset aset.dump
 ```
 
-**Dari cadangan.** Jika memiliki cadangan kelompok, letakkan `aset.dump` di folder kerja atau sesuaikan lokasinya pada perintah berikut.
+Jalankan GeoServer melalui `startup.bat`. Setelah muncul pesan `Started Server`, terbitkan layer dengan perintah berikut.
 
-```bat
-pg_restore -U postgres --no-owner --no-privileges -d geoportal_aset aset.dump
 ```
-
-### 3. Terbitkan dan periksa layanan
-
-Jalankan GeoServer. Konfigurasi bawaan proyek menggunakan alamat `http://localhost:8080/geoserver` dan ruang kerja `sby`. Untuk instalasi baru, jalankan perintah berikut dari folder `geoportal_aset`.
-
-```bat
 python 03_publish.py
 python 06_styles.py
 python 07_tema_wms.py
-psql -U postgres -d geoportal_aset -f uji/selaraskan_metadata.sql
-python uji_layanan.py
+psql -d geoportal_aset -f uji/selaraskan_metadata.sql
 ```
 
-Di QGIS, gunakan [alamat WMS](http://localhost:8080/geoserver/sby/wms) atau [alamat WFS](http://localhost:8080/geoserver/sby/wfs) pada komputer yang menjalankan GeoServer. Untuk menampilkan informasi objek WMS dari peta web, izinkan permintaan lintas asal (CORS) dari alamat peta lokal pada GeoServer.
+Jalankan kedua perintah berikut di terminal terpisah.
 
-### 4. Buka aplikasi lokal
+```
+python api.py                    # peta web: http://localhost:8001
+python -m streamlit run app.py   # aplikasi: http://localhost:8501
+```
 
-Dari folder `geoportal_aset`, jalankan tiap perintah di terminal terpisah.
+Popup layer WMS memerlukan filter CORS aktif di `webapps/geoserver/WEB-INF/web.xml` (dua blok), lalu GeoServer di-restart.
 
-| Aplikasi | Perintah | Alamat |
-| --- | --- | --- |
-| Peta Leaflet dengan API PostGIS | `python api.py` | [localhost:8001](http://localhost:8001/) |
-| Streamlit | `python -m streamlit run app.py` | [localhost:8501](http://localhost:8501/) |
+## Memperbarui peta web publik
 
-### 5. Perbarui data peta
-
-Dari folder `geoportal_aset`, ekspor kembali data aset, kecamatan, dan kelurahan setelah memperbarui PostGIS.
-
-```bat
+```
+cd geoportal_aset
 python 04_export.py ../geoportal_web/docs/data
+cd ..
+git add geoportal_web/docs/data
+git commit -m "Perbarui data"
+git push
 ```
 
-Berkas fasilitas diperbarui secara terpisah. Skrip [unduh_fasilitas.py](geoportal_web/unduh_fasilitas.py) menulis ke folder `data/` di direktori kerja. Jalankan dari `geoportal_web/docs/` jika ingin memperbarui berkas fasilitas pada peta. Periksa hasilnya sebelum menerbitkan ulang situs.
+Peta publik kelompok tersedia di [Vercel](https://geoportal-aset-surabaya.vercel.app/). Pembaruan situs dilakukan melalui proyek Vercel kelompok. Jika GitHub Pages telah dikonfigurasi, alur kerja `.github/workflows/pages.yml` dapat dijalankan secara manual melalui tab **Actions**.
 
-</details>
+## Struktur
 
-## Anggota Kelompok 2
+| Folder | Isi |
+|---|---|
+| `geoportal_web/docs/` | Peta web statis (`index.html`) dan `data/*.geojson` |
+| `geoportal_aset/` | Skrip pemuatan data (01, 02, 05), penerbitan GeoServer (03, 06, 07), `api.py`, aplikasi Streamlit `app.py` |
+| `geoportal_aset/uji/` | QA basis data, perbaikan geometri, penyelarasan metadata, pengumpul hasil evaluasi |
+| `geoportal_aset/hasil_uji/` | Hasil uji klien Python terhadap WMS/WFS |
 
-| Nama | NRP |
-| --- | --- |
-| Khaila Bening Amanda Putri | 5016231020 |
-| Nadhifah Awaliyah R. R | 5016231035 |
-| Livia Andinata | 5016231063 |
-| Jihan Kamila | 5016231107 |
-| Fajar Baskoro | 5016231123 |
+## Data dan lisensi
+
+- **Aset tanah** mencakup sampel 472 bidang milik Pemerintah Kota Surabaya yang diunduh dari portal Bhumi (ATR/BPN). Data ini digunakan terbatas untuk keperluan akademik dan tidak dapat dijadikan bukti status hukum bidang tanah. Kolom pribadi (nama pemilik, alamat, NIB, nomor hak) tidak dimuat dan data mentah tidak diunggah.
+- **Batas kecamatan dan kelurahan** berasal dari Pemerintah Kota Surabaya. Sumber tidak mencantumkan lisensi sehingga penggunaannya dibatasi untuk keperluan akademik.
+- **Kepadatan penduduk** bersumber dari BPS Kota Surabaya.
+- **Fasilitas publik dan peta dasar** menggunakan data © OpenStreetMap contributors, ODbL 1.0.
+
+## Anggota
+
+Khaila Bening Amanda Putri (5016231020), Nadhifah Awaliyah R. R (5016231035), Livia Andinata (5016231063), Jihan Kamila (5016231107), Fajar Baskoro (5016231123).
